@@ -1,0 +1,51 @@
+/* SakuraJack - night theme (external stylesheet).
+   Deep indigo panels, ivory text (contrast above 10:1), lantern-gold highlights. */
+
+QMainWindow { background: #0B0F22; }
+QLabel { color: #FFF4E6; font-size: 16px; background: transparent; }
+QToolTip { background: #FFF8EC; color: #2A1A12; border: 1px solid #34407A; padding: 5px; font-size: 14px; }
+
+QMenuBar { background: rgba(16, 20, 46, 235); color: #FFF4E6; font-size: 15px; padding: 2px 8px; }
+QMenuBar::item { padding: 6px 12px; background: transparent; border-radius: 6px; }
+QMenuBar::item:selected { background: #34407A; }
+QMenu { background: #FFF8EC; color: #2A1A12; border: 2px solid #34407A; font-size: 15px; }
+QMenu::item { padding: 7px 34px 7px 26px; }
+QMenu::item:selected { background: #D7DEFF; color: #2A1A12; }
+QMenu::item:disabled { color: #8C7F76; }
+QMessageBox { background: #FFF8EC; }
+QMessageBox QLabel { color: #2A1A12; font-size: 15px; }
+
+QFrame#table { background: rgba(14, 19, 44, 228); border: 3px solid #AFC0FF; border-radius: 22px; }
+QFrame#hand { background: rgba(255, 255, 255, 14); border: 2px solid rgba(255, 255, 255, 34); border-radius: 14px; }
+QFrame#hand[active="true"] { background: rgba(255, 207, 110, 30); border: 3px solid #FFCF6E; }
+QLabel#handTitle { font-size: 22px; font-weight: bold; }
+QLabel#total { background: #FFF4E6; color: #2A1A12; font-size: 22px; font-weight: bold;
+               border-radius: 15px; padding: 2px 16px; min-width: 36px; }
+QLabel#turn { color: #FFE08A; font-size: 21px; font-weight: bold; padding: 2px; }
+QLabel#hint { color: #E9DCCF; font-size: 14px; }
+
+QFrame#chip { background: rgba(14, 19, 44, 228); border: 2px solid #AFC0FF; border-radius: 18px; }
+QLabel#stat { font-size: 16px; font-weight: bold; padding: 0px 6px; }
+
+QPushButton { color: #2A1A12; font-size: 19px; font-weight: bold; border: 3px solid transparent;
+              border-radius: 14px; padding: 12px 24px; min-width: 120px; }
+QPushButton:focus { border: 3px solid #FFFFFF; }
+QPushButton:pressed { padding-top: 14px; padding-bottom: 10px; }
+QPushButton:disabled, QPushButton#hit:disabled, QPushButton#stand:disabled { background: #333A57; color: #D9CEC8; border: 3px solid transparent; }
+QPushButton#hit { background: #F6C1CF; }
+QPushButton#hit:hover { background: #FAD6E0; }
+QPushButton#stand { background: #E9C46A; }
+QPushButton#stand:hover { background: #F2D48A; }
+QPushButton#new { background: #FFF4E6; }
+QPushButton#new:hover { background: #FFFFFF; }
+QPushButton#iconButton { background: #FFF4E6; font-size: 15px; padding: 6px 12px; min-width: 70px; border-radius: 12px; }
+QPushButton#iconButton:hover { background: #FFFFFF; }
+
+/* intro screen */
+QFrame#introPanel { background: rgba(14, 19, 44, 238); border: 3px solid #AFC0FF; border-radius: 22px; }
+QLabel#introTitle { color: #FFE08A; font-size: 24px; font-weight: bold; }
+QLabel#introHeading { color: #F6C1CF; font-size: 19px; font-weight: bold; }
+QLabel#rules { color: #FFF4E6; font-size: 17px; }
+QLabel#introKeys { color: #E9DCCF; font-size: 14px; }
+QPushButton#begin { background: #F6C1CF; font-size: 21px; padding: 14px 34px; }
+QPushButton#begin:hover { background: #FAD6E0; }
