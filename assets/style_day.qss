@@ -41,6 +41,9 @@ QPushButton#new { background: #FFF4E6; }
 QPushButton#new:hover { background: #FFFFFF; }
 QPushButton#iconButton { background: #FFF4E6; font-size: 15px; padding: 6px 12px; min-width: 70px; border-radius: 12px; }
 QPushButton#iconButton:hover { background: #FFFFFF; }
+QPushButton#soundButton { background: #FFF4E6; padding: 6px 9px; min-width: 22px; border-radius: 12px; }
+QPushButton#soundButton:hover { background: #FFFFFF; }
+QPushButton#soundButton:disabled { background: #E3D8C8; }
 
 /* intro screen */
 QFrame#introPanel { background: rgba(38, 20, 24, 238); border: 3px solid #D4AF37; border-radius: 22px; }

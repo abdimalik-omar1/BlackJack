@@ -8,12 +8,17 @@ Files (modular, Model - View - Controller):
     scene.py        SakuraScene: animated pixel-art background (custom widget)
     widgets.py      CardWidget, PixelLogo, ResultStamp (custom painted widgets)
     intro.py        IntroScreen: welcome, rules and the opening shoji doors
-    assets/         style_day.qss, style_night.qss (external stylesheets) and icons/
+    audio.py        Audio: background music and the game sound effects (QtMultimedia)
+    make_sounds.py  the small script that generated our three .wav effects
+    assets/         style_day.qss, style_night.qss (external stylesheets), icons/ and the sound files
 
 ADDITIONAL FEATURES (for the 20 marks):
     1. Statistics tracker - wins / losses / pushes and win rate, kept across rounds, with a reset (with confirmation).
     2. Day / Night theme switcher - swaps the stylesheet and the scene (moon, stars, lanterns, fireflies).
-    Accessibility extras: Reduce Motion option, keyboard shortcuts for everything, large fonts, tooltips.
+    3. Sound - looping background music, the bamboo fountain as the doors open, and effects for
+       dealing a card, winning and losing; all of it can be switched off (speaker button or V).
+    Accessibility extras: Reduce Motion option, sound off, keyboard shortcuts for everything,
+    large fonts, tooltips, and a layout that keeps the cards readable in a small window.
 
 Sources: Qt 6 documentation - https://doc.qt.io/qt-6/qwidget.html, https://doc.qt.io/qt-6/qpainter.html,
          https://doc.qt.io/qt-6/stylesheet-reference.html, https://doc.qt.io/qt-6/qvariantanimation.html
@@ -24,10 +29,11 @@ import sys
 
 from PyQt6.QtCore import QEvent, QSize, Qt, QTimer
 from PyQt6.QtGui import QAction, QIcon, QKeySequence
-from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-                             QPushButton, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLayout, QMainWindow,
+                             QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 # this project uses a modular approach - UI logic (this file) and game logic are kept separate
+from audio import Audio
 from game_logic import Game21
 from scene import SakuraScene
 from intro import IntroScreen
@@ -48,6 +54,7 @@ class MainWindow(QMainWindow):
         game        Game21 model (deck, hands, scoreboard)
         night       True when the night theme is on
         reduce_motion   True when animations are switched off (accessibility)
+        audio       Audio: the music and sound effects (accessibility: can be switched off)
         round_id    increases every new round; delayed steps from an older round check it and do nothing'''
 
     def __init__(self):
@@ -56,13 +63,15 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("SakuraJack 桜ジャック - Game of 21")
         self.setWindowIcon(QIcon(asset("icons", "sakura.png")))
         self.resize(1360, 820)
-        self.setMinimumSize(1040, 700)
+        self.setMinimumSize(1040, 620)           # the cards shrink to fit, so a short window still works
         self.game = Game21()
+        self.audio = Audio(ASSETS)
         self.night = False
         self.reduce_motion = False
         self.round_id = 0
         self.initUI()
         self.apply_theme(False)
+        self.audio.start_music()
         self.show_intro()                      # the first round is dealt once the intro doors open
 
     # ---- building the interface ----
@@ -71,7 +80,7 @@ class MainWindow(QMainWindow):
         self.scene = SakuraScene()
         self.setCentralWidget(self.scene)
         root = QVBoxLayout(self.scene)
-        root.setContentsMargins(24, 12, 24, 18)
+        root.setContentsMargins(18, 12, 18, 16)
         root.setSpacing(10)
         top = QHBoxLayout()
         top.addWidget(PixelLogo())
@@ -84,18 +93,24 @@ class MainWindow(QMainWindow):
         middle.addWidget(self.table, 6)
         middle.addStretch(1)
         root.addLayout(middle, 1)
-        self.intro = IntroScreen(self.scene, self.on_new_round)
+        self.intro = IntroScreen(self.scene, self.on_new_round, self.audio.play_water)
         self.scene.installEventFilter(self)      # keep the intro the same size as the window
         self.create_menus()
         self.set_play_enabled(False)
+        self.update_sound_button()
+        if not self.audio.ready:                 # PyQt6 installed without QtMultimedia: say so, carry on
+            for item in (self.sound_button, self.soundAction):
+                item.setEnabled(False)
+                item.setToolTip("Sound needs QtMultimedia, which is not installed")
 
     def make_stats_panel(self):
-        '''Scoreboard chip (additional feature 1) plus the day / night button (additional feature 2).
-        :return: QFrame'''
+        '''Scoreboard chip (additional feature 1) plus the day / night and sound buttons
+        (additional features 2 and 3). :return: QFrame'''
         chip = QFrame()
         chip.setObjectName("chip")
         layout = QHBoxLayout(chip)
         layout.setContentsMargins(14, 6, 8, 6)
+        layout.setSpacing(2)                     # the labels already have their own padding
         self.stat_labels = {}
         for key, text in (("win", "勝 Wins"), ("lose", "負 Losses"), ("push", "分 Pushes")):
             label = QLabel()
@@ -111,15 +126,22 @@ class MainWindow(QMainWindow):
         self.theme_button.setToolTip("Switch day / night theme (T)")
         self.theme_button.clicked.connect(lambda: self.apply_theme(not self.night))
         layout.addWidget(self.theme_button)
+        self.sound_button = QPushButton()
+        self.sound_button.setObjectName("soundButton")      # icon only, to keep the chip narrow
+        self.sound_button.setIconSize(QSize(20, 20))
+        self.sound_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.sound_button.clicked.connect(self.toggle_sound)
+        layout.addWidget(self.sound_button)
         return chip
 
     def make_hand_section(self, title):
         '''One hand: a title, a total badge and a row for the cards.
-        :param title: heading text   :return: (frame, cards layout, total label)'''
+        :param title: heading text   :return: (frame, cards layout, total label, cards area)'''
         frame = QFrame()
         frame.setObjectName("hand")
         layout = QVBoxLayout(frame)
         layout.setContentsMargins(16, 10, 16, 12)
+        layout.setSpacing(6)
         header = QHBoxLayout()
         heading = QLabel(title)
         heading.setObjectName("handTitle")
@@ -131,13 +153,19 @@ class MainWindow(QMainWindow):
         header.addStretch(1)
         header.addWidget(total)
         area = QWidget()
+        # The cards have a fixed size, so normally the layout would refuse to make this panel any
+        # shorter than they are and they would spill out over the panel below. Ignored means the
+        # panel is free to shrink; resize_cards then fits the cards into the height it really got.
+        area.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        area.setMinimumHeight(54)
         cards = QHBoxLayout(area)
-        cards.setContentsMargins(0, 4, 0, 4)
+        cards.setContentsMargins(0, 2, 0, 2)
         cards.setSpacing(12)
         cards.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        cards.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         layout.addLayout(header)
         layout.addWidget(area, 1)
-        return frame, cards, total
+        return frame, cards, total, area
 
     def make_button(self, text, name, key, tip, slot):
         '''Big game button with an icon; its shortcut letter is shown on it.
@@ -162,8 +190,10 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(table)
         layout.setContentsMargins(26, 18, 26, 16)
         layout.setSpacing(10)
-        self.dealerFrame, self.dealerCardsLayout, self.dealerTotal = self.make_hand_section("Dealer  親")
-        self.playerFrame, self.playerCardsLayout, self.playerTotal = self.make_hand_section("You  あなた")
+        self.dealerFrame, self.dealerCardsLayout, self.dealerTotal, self.dealerCardsArea = \
+            self.make_hand_section("Dealer  親")
+        self.playerFrame, self.playerCardsLayout, self.playerTotal, self.playerCardsArea = \
+            self.make_hand_section("You  あなた")
         self.turnLabel = QLabel()
         self.turnLabel.setObjectName("turn")
         self.turnLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -185,7 +215,9 @@ class MainWindow(QMainWindow):
         layout.addLayout(buttons)
         layout.addWidget(hint)
         self.stamp = ResultStamp(table)
-        table.installEventFilter(self)            # resize the cards / stamp whenever the table changes size
+        table.installEventFilter(self)            # move the stamp whenever the table changes size
+        for area in (self.dealerCardsArea, self.playerCardsArea):
+            area.installEventFilter(self)         # re-fit the cards whenever their panel changes size
         return table
 
     def create_menus(self):
@@ -205,6 +237,9 @@ class MainWindow(QMainWindow):
         self.nightAction.setCheckable(True)
         self.motionAction = self.add_action(view, "Reduce Motion", "M", self.toggle_motion)
         self.motionAction.setCheckable(True)
+        self.soundAction = self.add_action(view, "Sound", "V", self.toggle_sound)
+        self.soundAction.setCheckable(True)
+        self.soundAction.setChecked(True)
         help_menu = bar.addMenu("&Help")
         self.add_action(help_menu, "How to Play", "F1", self.show_help)
         self.add_action(help_menu, "Show Intro", "Ctrl+I", self.show_intro)
@@ -279,6 +314,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(card)
         self.resize_cards()
         card.deal(animated=not self.reduce_motion)
+        self.audio.play("card_flip")
 
     def update_dealer_cards(self, full=False):
         '''Shows the dealer's cards; the first stays face down until full is True, then it flips over.
@@ -289,6 +325,7 @@ class MainWindow(QMainWindow):
         elif full:
             first = self.dealerCardsLayout.itemAt(0).widget()
             first.reveal(animated=not self.reduce_motion)
+            self.audio.play("card_flip")                     # the hidden card turning over
 
     def deal_dealer_extra(self, card):
         '''Shows one card the dealer drew. :param card: card string'''
@@ -348,6 +385,8 @@ class MainWindow(QMainWindow):
         :param result: "win", "lose" or "push"   :param message: reason text'''
         self.place_stamp()
         self.stamp.show_result(result, message, animated=not self.reduce_motion)
+        if result in ("win", "lose"):            # a push is a draw, so it gets no win or lose sound
+            self.audio.play(result)
         if result == "win":
             self.scene.celebrate()
 
@@ -394,27 +433,37 @@ class MainWindow(QMainWindow):
         self.rate_label.setText(f"Win rate {self.game.win_rate()}%")
 
     def resize_cards(self):
-        '''Card size follows the table size, and shrinks further when a hand has many cards (reflow).'''
-        avail = max(self.table.width() - 110, 300)
-        base = max(64, min(130, int(avail / 5.4), int((self.table.height() - 250) / 2.9)))
-        for layout in (self.dealerCardsLayout, self.playerCardsLayout):
+        '''Fits the cards into the space each hand panel actually has, so they can never be cut off
+        by the panel edge. Cards shrink when the window gets smaller and when a hand holds many
+        cards (reflow), and they are measured against the real panel, not a guess at the table size.'''
+        for layout, area in ((self.dealerCardsLayout, self.dealerCardsArea),
+                             (self.playerCardsLayout, self.playerCardsArea)):
             count = layout.count()
-            if count:
-                width = min(base, int((avail - layout.spacing() * (count - 1)) / count))
-                for i in range(count):
-                    layout.itemAt(i).widget().set_card_width(width)
+            if count == 0:
+                continue
+            height = area.height() if area.height() > 24 else 150      # before the first layout pass
+            width = area.width() if area.width() > 80 else 560
+            by_height = int((height - 6) / 1.4)                        # a card is 1.4 x as tall as it is wide
+            by_width = int((width - layout.spacing() * (count - 1) - 6) / count)
+            size = max(34, min(130, by_height, by_width))
+            for i in range(count):
+                layout.itemAt(i).widget().set_card_width(size)
 
     def place_stamp(self):
-        '''Keeps the result stamp centred across the table, between the two hands.'''
-        self.stamp.setGeometry(0, self.table.height() // 2 - 95, self.table.width(), 190)
+        '''Keeps the result stamp centred across the table, between the two hands. On a short table
+        it is given a shorter box, and the stamp scales itself down to it so it covers fewer cards.'''
+        height = max(110, min(190, int(self.table.height() * 0.30)))
+        self.stamp.setGeometry(0, (self.table.height() - height) // 2, self.table.width(), height)
 
     def eventFilter(self, watched, event):
         '''Resizes the cards and stamp with the table, and the intro with the window.
-        :param watched: the table or the scene   :param event: QEvent   :return: False (the table still handles the event)'''
+        :param watched: the table, a cards panel or the scene   :param event: QEvent
+        :return: False (the widget still handles the event itself)'''
         if event.type() == QEvent.Type.Resize:
             if watched is self.table:
-                self.resize_cards()
                 self.place_stamp()
+            elif watched in (self.dealerCardsArea, self.playerCardsArea):
+                self.resize_cards()
             elif watched is self.scene and not self.intro.isHidden():
                 self.intro.setGeometry(self.scene.rect())
         return False
@@ -448,6 +497,21 @@ class MainWindow(QMainWindow):
         self.intro.reduce_motion = self.reduce_motion
         self.scene.set_reduce_motion(self.reduce_motion)
 
+    def toggle_sound(self):
+        '''Accessibility: turns the music and the effects on or off, from the button or View > Sound.'''
+        self.audio.set_enabled(not self.audio.enabled)
+        self.update_sound_button()
+
+    def update_sound_button(self):
+        '''Keeps the speaker button and the menu tick showing whether sound is on. The icon changes
+        shape as well as colour, so it does not rely on colour alone to tell the two states apart.'''
+        on = self.audio.enabled
+        self.sound_button.setIcon(QIcon(asset("icons", "sound_on.png" if on else "sound_off.png")))
+        self.sound_button.setToolTip(("Sound is on - click to mute" if on else
+                                      "Sound is off - click to turn it on") + "  (V)")
+        self.sound_button.setAccessibleName("Sound on" if on else "Sound off")
+        self.soundAction.setChecked(on)
+
     def reset_stats(self):
         '''Clears the scoreboard after a confirmation, because it cannot be undone.'''
         answer = QMessageBox.question(self, "Reset Statistics", "Set wins, losses and pushes back to 0?")
@@ -464,7 +528,7 @@ class MainWindow(QMainWindow):
             "Hit (H): take a card.   Stand (S): keep your hand.\n"
             "The dealer then draws until reaching 17 or more.\n"
             "Equal totals are a push (tie).\n\n"
-            "New Round: N   ·   Night mode: T   ·   Reduce motion: M")
+            "New Round: N   ·   Night mode: T   ·   Reduce motion: M   ·   Sound: V")
 
 
 if __name__ == '__main__':

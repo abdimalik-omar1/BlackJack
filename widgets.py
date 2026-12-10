@@ -324,7 +324,10 @@ class ResultStamp(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.translate(self.width() / 2, self.height() / 2)
-        p.scale(max(self.pop, 0.01), max(self.pop, 0.01))
+        # fit: on a small window the stamp is given a smaller box, so it shrinks to stay inside it
+        fit = min(1.0, self.height() / 190, max(self.width() - 20, 200) / 440)
+        scale = max(self.pop, 0.01) * fit
+        p.scale(scale, scale)
         p.setOpacity(min(1.0, self.pop * 1.4))
         w, h = min(self.width() - 20, 520), 130
         panel = QRectF(-w / 2, -h / 2, w, h)

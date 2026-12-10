@@ -29,14 +29,17 @@ class IntroScreen(QWidget):
     '''Welcome overlay.
         opening     0 = doors closed, 1 = fully open (animated)
         night       True to draw the night colours
-        on_done     function called once the doors have opened'''
+        on_done     function called once the doors have opened
+        on_open     function called the moment they start to open (the fountain sound)'''
 
-    def __init__(self, parent, on_done):
-        ''':param parent: the widget it covers (the scene)   :param on_done: function to call after the doors open'''
+    def __init__(self, parent, on_done, on_open=None):
+        ''':param parent: the widget it covers (the scene)   :param on_done: function to call after the doors open
+        :param on_open: optional function to call as they start opening'''
         super().__init__(parent)
         self.opening = 0.0
         self.night = False
         self.on_done = on_done
+        self.on_open = on_open
         self.reduce_motion = False
         self.animation = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -75,7 +78,7 @@ class IntroScreen(QWidget):
         self.begin_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.begin_button.setToolTip("Open the doors and deal the first round")
         self.begin_button.clicked.connect(self.open_doors)
-        keys = QLabel("Night mode: T   ·   Reduce motion: M   ·   Help: F1")
+        keys = QLabel("Night mode: T   ·   Reduce motion: M   ·   Sound: V   ·   Help: F1")
         keys.setObjectName("introKeys")
         keys.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addLayout(logo_row)
@@ -99,10 +102,12 @@ class IntroScreen(QWidget):
         self.begin_button.setFocus()
 
     def open_doors(self):
-        '''Hides the panel and slides the doors apart; calls on_done when they are fully open.'''
+        '''Hides the panel, plays the fountain and slides the doors apart; calls on_done when open.'''
         if self.animation is not None and self.animation.state() == QAbstractAnimation.State.Running:
             return
         self.panel.hide()
+        if self.on_open:
+            self.on_open()                     # the bamboo fountain is heard as the doors slide back
         if self.reduce_motion:
             self.finish()
             return
