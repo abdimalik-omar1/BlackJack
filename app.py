@@ -98,10 +98,10 @@ class MainWindow(QMainWindow):
         self.create_menus()
         self.set_play_enabled(False)
         self.update_sound_button()
-        if not self.audio.ready:                 # PyQt6 installed without QtMultimedia: say so, carry on
+        if not self.audio.ready:                 # no way to play sound on this computer: say so, carry on
             for item in (self.sound_button, self.soundAction):
                 item.setEnabled(False)
-                item.setToolTip("Sound needs QtMultimedia, which is not installed")
+                item.setToolTip("This computer has no sound player available")
 
     def make_stats_panel(self):
         '''Scoreboard chip (additional feature 1) plus the day / night and sound buttons
@@ -528,7 +528,14 @@ class MainWindow(QMainWindow):
             "Hit (H): take a card.   Stand (S): keep your hand.\n"
             "The dealer then draws until reaching 17 or more.\n"
             "Equal totals are a push (tie).\n\n"
-            "New Round: N   ·   Night mode: T   ·   Reduce motion: M   ·   Sound: V")
+            "New Round: N   ·   Night mode: T   ·   Reduce motion: M   ·   Sound: V\n"
+            f"Sound is playing through: {self.audio.how()}")
+
+    def closeEvent(self, event):
+        '''Stops the music before the window closes, so nothing is left playing behind it.
+        :param event: QCloseEvent'''
+        self.audio.stop_all()
+        super().closeEvent(event)
 
 
 if __name__ == '__main__':
